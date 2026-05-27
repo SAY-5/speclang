@@ -1,0 +1,56 @@
+// SpecLang grammar
+start: module_decl import_clause* top_decl*
+
+module_decl: "module" NAME
+import_clause: "import" NAME
+
+top_decl: step_decl | procedure_decl
+
+step_decl: "step" NAME "{" "inputs" ":" type_block "outputs" ":" type_block "body" ":" body_expr step_meta? "}"
+
+step_meta: "sequential" ":" BOOL
+
+procedure_decl: "procedure" NAME "(" param_list? ")" "->" type_ref "{" statement+ "}"
+
+param_list: param ("," param)*
+param: NAME ":" type_ref
+
+type_block: "{" type_field ("," type_field)* "}"
+       | "{" "}"
+type_field: NAME ":" type_ref
+
+type_ref: "string" -> ty_string
+        | "number" -> ty_number
+        | "bool"   -> ty_bool
+        | "list"   -> ty_list
+        | "dict"   -> ty_dict
+
+body_expr: "py" PY_STRING -> body_py
+         | STRING          -> body_text
+
+statement: let_stmt | return_stmt | parallel_block
+
+let_stmt: "let" NAME "=" call_expr ";"
+return_stmt: "return" value ";"
+
+parallel_block: "parallel" "{" let_stmt+ "}"
+
+call_expr: NAME "(" kwarg_list? ")"
+kwarg_list: kwarg ("," kwarg)*
+kwarg: NAME "=" value
+
+value: NAME       -> v_name
+     | NUMBER     -> v_number
+     | STRING     -> v_string
+     | BOOL       -> v_bool
+
+BOOL.2: "true" | "false"
+NAME: /[a-zA-Z_][a-zA-Z0-9_]*/
+NUMBER: /-?\d+(\.\d+)?/
+STRING: /"([^"\\]|\\.)*"/
+PY_STRING: /"([^"\\]|\\.)*"/
+
+%import common.WS
+%ignore WS
+COMMENT: /#[^\n]*/
+%ignore COMMENT
