@@ -84,3 +84,22 @@ def test_sandbox_error_wrapped():
     step = _step([], [("r", TypeRef.NUMBER)], StepBodyPy(body="__import__('os')"))
     with pytest.raises(StepInvokeError):
         invoke_step(step, {})
+
+
+def test_bool_list_dict_inputs_accepted():
+    step = _step(
+        [("b", TypeRef.BOOL), ("xs", TypeRef.LIST), ("d", TypeRef.DICT)],
+        [("r", TypeRef.LIST)],
+        StepBodyPy(body="xs"),
+    )
+    assert invoke_step(step, {"b": True, "xs": [1], "d": {"k": 1}}) == [1]
+
+
+def test_dict_output_single_field():
+    step = _step([], [("r", TypeRef.DICT)], StepBodyPy(body="{'k': 1}"))
+    assert invoke_step(step, {}) == {"k": 1}
+
+
+def test_bool_output():
+    step = _step([], [("r", TypeRef.BOOL)], StepBodyPy(body="1 < 2"))
+    assert invoke_step(step, {}) is True

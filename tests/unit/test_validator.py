@@ -1,5 +1,6 @@
 import pytest
 
+from speclang import ast as A
 from speclang.parser import parse
 from speclang.validator import (
     DataflowError,
@@ -13,6 +14,48 @@ from speclang.validator import (
 
 def _parse(src: str):
     return parse(src)
+
+
+def _step(name, inputs, outputs, body="x"):
+    return A.StepDecl(
+        name=name,
+        inputs=[A.TypeField(name=n, type=t) for n, t in inputs],
+        outputs=[A.TypeField(name=n, type=t) for n, t in outputs],
+        body=A.StepBodyText(body=body),
+    )
+
+
+def test_shape_duplicate_output_names():
+    m = A.Module(
+        name="m",
+        steps=[_step("s", [], [("r", A.TypeRef.STRING), ("r", A.TypeRef.NUMBER)])],
+    )
+    with pytest.raises(ShapeError, match="duplicate output"):
+        validate_shape(m)
+
+
+def test_shape_duplicate_procedure_name():
+    proc = A.ProcedureDecl(
+        name="p",
+        params=[],
+        return_type=A.TypeRef.STRING,
+        body=[A.ReturnStmt(value=A.StringValue(value="x"))],
+    )
+    m = A.Module(name="m", procedures=[proc, proc])
+    with pytest.raises(ShapeError, match="duplicate procedure"):
+        validate_shape(m)
+
+
+def test_shape_duplicate_param_names():
+    proc = A.ProcedureDecl(
+        name="p",
+        params=[A.Param(name="a", type=A.TypeRef.STRING), A.Param(name="a", type=A.TypeRef.NUMBER)],
+        return_type=A.TypeRef.STRING,
+        body=[A.ReturnStmt(value=A.StringValue(value="x"))],
+    )
+    m = A.Module(name="m", procedures=[proc])
+    with pytest.raises(ShapeError, match="duplicate parameter"):
+        validate_shape(m)
 
 
 # ---- shape ----
