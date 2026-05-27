@@ -55,8 +55,23 @@ make install     # editable install with dev extras
 make lint        # ruff + black --check
 make typecheck   # mypy strict
 make test        # pytest
-make bench       # execution benchmark
+make bench       # execution benchmark (writes bench/latest.json)
+make bench-regress  # fail if throughput drops >30% vs bench/baseline.json
 ```
+
+## Benchmarking
+
+`make bench` builds a 1000-step procedure that threads a number through
+alternating sandboxed `py` bodies and reports steps/sec, procedures/sec, and
+validation time per AST node. Refresh the committed baseline with:
+
+```
+python -m tests.fuzz.bench_runner --save-baseline
+```
+
+`make bench-regress` re-runs the benchmark and fails if any throughput metric
+falls more than 30% below the baseline (or validation time per node rises more
+than 30% above it).
 
 ## License
 
