@@ -77,7 +77,8 @@ def validate_cmd(file: str) -> None:
 @click.argument("procedure")
 @click.argument("args", nargs=-1)
 @click.option("--timeout", default=5.0, help="Per-step sandbox timeout (seconds).")
-def run(file: str, procedure: str, args: tuple[str, ...], timeout: float) -> None:
+@click.option("--parallel", is_flag=True, help="Run independent steps concurrently via the DAG.")
+def run(file: str, procedure: str, args: tuple[str, ...], timeout: float, parallel: bool) -> None:
     """Run PROCEDURE from FILE with ARGS given as key=value pairs."""
     module = _parse_or_die(file)
     resolver = ModuleResolver([str(Path(file).resolve().parent)] + _path_dirs())
@@ -87,7 +88,10 @@ def run(file: str, procedure: str, args: tuple[str, ...], timeout: float) -> Non
         raise click.ClickException(f"validation error: {exc}") from exc
     runner = Runner(module, resolver=resolver, timeout_s=timeout)
     try:
-        result = runner.run(procedure, **_parse_kv(args))
+        if parallel:
+            result = runner.run_parallel(procedure, **_parse_kv(args))
+        else:
+            result = runner.run(procedure, **_parse_kv(args))
     except RunError as exc:
         raise click.ClickException(f"run error: {exc}") from exc
     click.echo(json.dumps(result, default=str))

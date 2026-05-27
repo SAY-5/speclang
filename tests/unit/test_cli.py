@@ -41,6 +41,12 @@ def test_cli_lint_clean():
     assert res.output.startswith("clean:")
 
 
+def test_cli_run_parallel_flag():
+    res = _run("run", str(EXAMPLES / "pipeline.spec"), "combine", "n=3", "--parallel")
+    assert res.exit_code == 0
+    assert res.output.strip() == "15"
+
+
 def test_cli_parse_error_reported(tmp_path):
     bad = tmp_path / "bad.spec"
     bad.write_text("not a program", encoding="utf-8")
