@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast as _ast
 import contextlib
+import re as _re
 import signal
 import threading
 from typing import Any
@@ -98,6 +99,17 @@ _FORBIDDEN_MODULES: frozenset[str] = frozenset(
 )
 
 
+# ``str.format`` and friends evaluate field accessors like ``{0.__class__}`` at
+# runtime, which reaches through the static node filter (the dunder lives inside
+# a string literal). Block the methods outright and reject any string constant
+# that contains a format-field referencing an attribute.
+_FORBIDDEN_ATTRS: frozenset[str] = frozenset(
+    {"format", "format_map", "encode", "decode", "translate", "maketrans"}
+)
+
+_FORMAT_FIELD_ATTR = _re.compile(r"\{[^{}]*\.[A-Za-z_]")
+
+
 def _check_node_kinds(tree: _ast.AST) -> None:
     for node in _ast.walk(tree):
         if isinstance(node, _FORBIDDEN_NODES):
@@ -108,11 +120,20 @@ def _check_node_kinds(tree: _ast.AST) -> None:
         if isinstance(node, _ast.Attribute):
             if node.attr.startswith("__") and node.attr.endswith("__"):
                 raise SandboxError(f"forbidden dunder access: {node.attr}")
-            if node.attr in _FORBIDDEN_NAMES:
+            if node.attr in _FORBIDDEN_NAMES or node.attr in _FORBIDDEN_ATTRS:
                 raise SandboxError(f"forbidden attribute: {node.attr}")
         if isinstance(node, _ast.Constant) and isinstance(node.value, str):
-            # crude: nothing to do here; strings are data.
-            pass
+            if _FORMAT_FIELD_ATTR.search(node.value):
+                raise SandboxError("forbidden format-field attribute access in string literal")
+        if isinstance(node, _ast.JoinedStr):
+            # f-strings can embed arbitrary attribute access; the FormattedValue
+            # children are walked normally, but reject the f-string container too
+            # so a `{x.__class__}` field cannot slip through string-constant scans.
+            for fv in node.values:
+                if isinstance(fv, _ast.FormattedValue):
+                    inner = fv.value
+                    if isinstance(inner, _ast.Attribute) and inner.attr.startswith("__"):
+                        raise SandboxError("forbidden dunder access in f-string")
 
 
 @contextlib.contextmanager
