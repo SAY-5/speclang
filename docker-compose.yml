@@ -1,0 +1,10 @@
+services:
+  speclang:
+    build: .
+    image: speclang:local
+    environment:
+      SPECLANG_PATH: /app/modules:.
+    volumes:
+      - ./examples:/app/examples:ro
+      - ./modules:/app/modules:ro
+    command: ["--help"]
