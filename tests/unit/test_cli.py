@@ -55,3 +55,27 @@ def test_cli_validate_error_reported(tmp_path):
     res = _run("validate", str(bad))
     assert res.exit_code != 0
     assert "validation error" in res.output
+
+
+def test_cli_lint_flags_non_snake_case(tmp_path):
+    f = tmp_path / "Mixed.spec"
+    f.write_text(
+        'module m\nstep BadName { inputs: {} outputs: { r: string } body: "x" }\n'
+        "procedure run() -> string { let r = BadName(); return r; }",
+        encoding="utf-8",
+    )
+    res = _run("lint", str(f))
+    assert res.exit_code == 1
+    assert "snake_case" in res.output
+
+
+def test_cli_run_missing_file():
+    res = _run("run", "/no/such/file.spec", "p")
+    assert res.exit_code != 0
+    assert "cannot read" in res.output
+
+
+def test_cli_run_bad_kv_argument():
+    res = _run("run", str(EXAMPLES / "pipeline.spec"), "combine", "noequals")
+    assert res.exit_code != 0
+    assert "key=value" in res.output

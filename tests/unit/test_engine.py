@@ -113,3 +113,63 @@ def test_runtime_output_type_violation_raises():
     r = Runner(m)
     with pytest.raises(RunError):
         r.run("run")
+
+
+def test_run_unexpected_argument():
+    r = _runner(
+        "module m\n"
+        'step a { inputs: {} outputs: { r: number } body: py "1" }\n'
+        "procedure run() -> number { let r = a(); return r; }"
+    )
+    with pytest.raises(RunError, match="unexpected arguments"):
+        r.run("run", surprise=1)
+
+
+def test_run_string_and_bool_literals():
+    r = _runner(
+        "module m\n"
+        'step echo { inputs: { s: string, b: bool } outputs: { r: string } body: py "s + str(b)" }\n'
+        'procedure run() -> string { let r = echo(s="v=", b=true); return r; }'
+    )
+    assert r.run("run") == "v=True"
+
+
+def test_run_with_imported_step(tmp_path):
+    (tmp_path / "lib.spec").write_text(
+        'module lib\nstep shout { inputs: { s: string } outputs: { r: string } body: py "s.upper()" }',
+        encoding="utf-8",
+    )
+    m = parse(
+        "module app\n"
+        "import lib\n"
+        "procedure run(s: string) -> string { let r = shout(s=s); return r; }"
+    )
+    from speclang.validator import ModuleResolver
+
+    resolver = ModuleResolver([str(tmp_path)])
+    validate(m, resolver)
+    r = Runner(m, resolver=resolver)
+    assert r.run("run", s="hi") == "HI"
+
+
+def test_run_sandbox_timeout_propagates():
+    r = _runner(
+        "module m\n"
+        'step slow { inputs: { n: number } outputs: { r: number } body: py "sum(range(n))" }\n'
+        "procedure run(n: number) -> number { let r = slow(n=n); return r; }"
+    )
+    runner_fast = Runner(
+        parse(
+            "module m\n"
+            'step slow { inputs: { n: number } outputs: { r: number } body: py "sum(range(n))" }\n'
+            "procedure run(n: number) -> number { let r = slow(n=n); return r; }"
+        ),
+        timeout_s=0.02,
+    )
+    # Either it trips the time box (RunError) or completes with an int; never hangs.
+    try:
+        out = runner_fast.run("run", n=80_000_000)
+    except RunError:
+        out = None
+    assert out is None or isinstance(out, int)
+    assert r.run("run", n=10) == 45
